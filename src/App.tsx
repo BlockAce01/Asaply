@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { LayoutDashboard, Settings as SettingsIcon, Zap } from 'lucide-react';
+import { useStorage } from "@plasmohq/storage/hook";
 import { Dashboard } from './components/Dashboard';
 import { Settings } from './components/Settings';
 import { Tab, Persona } from './types';
@@ -7,19 +8,20 @@ import { Tab, Persona } from './types';
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>(Tab.DASHBOARD);
   
-  // App-level state for personas to share between views if needed later
-  const [personas, setPersonas] = useState<Persona[]>([
-    { id: '1', role: 'QA Engineer', isActive: true },
-    { id: '2', role: 'React Developer', isActive: false },
-    { id: '3', role: 'Product Manager', isActive: false },
-  ]);
-
-  const [activePersonaId, setActivePersonaId] = useState('1');
+  // App-level state for personas synced with storage
+  const [personas, setPersonas] = useStorage<Persona[]>("personas", []);
+  const [activePersonaId, setActivePersonaId] = useStorage<string>("activePersonaId", "");
 
   const handlePersonaChange = (id: string) => {
     setActivePersonaId(id);
-    const updated = personas.map(p => ({ ...p, isActive: p.id === id }));
-    setPersonas(updated);
+    if (personas) {
+      const updated = personas.map(p => ({ ...p, isActive: p.id === id }));
+      setPersonas(updated);
+    }
+  };
+
+  const handleAddPersona = (persona: Persona) => {
+    setPersonas(prev => [...(prev || []), persona]);
   };
 
   return (
@@ -65,9 +67,10 @@ const App: React.FC = () => {
       <main className="flex-1 overflow-hidden relative">
         {activeTab === Tab.DASHBOARD ? (
           <Dashboard 
-            personas={personas} 
-            activePersonaId={activePersonaId}
+            personas={personas || []} 
+            activePersonaId={activePersonaId || ""}
             onPersonaChange={handlePersonaChange}
+            onAddPersona={handleAddPersona}
           />
         ) : (
           <Settings />

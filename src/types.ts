@@ -3,11 +3,7 @@ export enum Tab {
   SETTINGS = 'settings',
 }
 
-export interface Persona {
-  id: string;
-  role: string;
-  isActive: boolean;
-}
+export type { Persona } from './types/schema';
 
 export interface Skill {
   name: string;

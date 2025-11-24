@@ -3,12 +3,14 @@ import { Briefcase, AlertTriangle, FileText, CheckCircle2, GripVertical, Sparkle
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { CircularProgress } from './ui/CircularProgress';
+import { DropZone } from './DropZone';
 import { JobData, Persona } from '../types';
 
 interface DashboardProps {
   personas: Persona[];
   activePersonaId: string;
   onPersonaChange: (id: string) => void;
+  onAddPersona: (persona: Persona) => void;
 }
 
 // Mock Data
@@ -34,9 +36,11 @@ const JOB_DATA: JobData = {
 export const Dashboard: React.FC<DashboardProps> = ({ 
   personas, 
   activePersonaId, 
-  onPersonaChange 
+  onPersonaChange,
+  onAddPersona
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const activePersona = personas.find(p => p.id === activePersonaId);
 
   const handleGenerate = () => {
@@ -53,14 +57,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="relative group">
           <button className="flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-blue-600 transition-colors">
             <span className="flex h-2 w-2 rounded-full bg-emerald-500"></span>
-            {activePersona?.role}
+            {activePersona?.role || "Select Persona"}
             <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
           </button>
           
           {/* Dropdown Mock */}
-          <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-100 hidden group-hover:block z-50">
+          <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-lg shadow-lg border border-slate-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible hover:opacity-100 hover:visible z-50 transition-all duration-200">
             {personas.map(p => (
               <div 
                 key={p.id}
@@ -71,12 +75,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {p.id === activePersonaId && <CheckCircle2 className="w-3 h-3 ml-auto" />}
               </div>
             ))}
+            <div 
+              onClick={() => setShowUpload(true)}
+              className="px-4 py-2 text-sm cursor-pointer hover:bg-slate-50 flex items-center gap-2 text-blue-600 border-t border-slate-100"
+            >
+              <span className="font-bold">+</span> Add New Persona
+            </div>
           </div>
         </div>
       </div>
 
       {/* 2. Main Content Scroll Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        
+        {/* Upload Area */}
+        {showUpload && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 relative">
+            <button 
+              onClick={() => setShowUpload(false)}
+              className="absolute top-2 right-2 text-slate-400 hover:text-slate-600"
+            >
+              ✕
+            </button>
+            <h3 className="text-sm font-bold text-slate-700 mb-3">Upload CV to Create Persona</h3>
+            <DropZone onAddPersona={onAddPersona} onUploadComplete={() => setShowUpload(false)} />
+          </div>
+        )}
         
         {/* Job Analysis Card */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save, Database } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
+import { StorageService } from '../services/storage';
 
 interface AccordionItemProps {
   title: string;
@@ -51,14 +52,75 @@ const AccordionItem: React.FC<AccordionItemProps> = ({
 export const Settings: React.FC = () => {
   const [openSection, setOpenSection] = useState<string | null>('api');
   const [apiKey, setApiKey] = useState('sk-proj-....................');
+  const [storageStats, setStorageStats] = useState<{ usedBytes: number; quotaBytes: number } | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  useEffect(() => {
+    StorageService.getStorageUsage().then(setStorageStats).catch(console.error);
+  }, []);
   
   const toggleSection = (id: string) => {
     setOpenSection(openSection === id ? null : id);
   };
 
+  const formatBytes = (bytes: number) => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const handleResetAll = async () => {
+    if (!confirm('Are you sure you want to delete all data? This cannot be undone.')) {
+      return;
+    }
+    
+    setIsResetting(true);
+    try {
+      // Clear chrome.storage.local completely
+      if (chrome?.storage?.local) {
+        await chrome.storage.local.clear();
+      }
+      
+      // Clear localStorage if used
+      if (window?.localStorage) {
+        window.localStorage.clear();
+      }
+      
+      alert('All data cleared successfully. The extension will reload.');
+      window.location.reload();
+    } catch (error) {
+      console.error('Error clearing storage:', error);
+      alert('Failed to clear storage. Check console for details.');
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   return (
     <div className="h-full bg-slate-50 overflow-y-auto p-4 space-y-3">
       
+      {/* Storage Stats */}
+      {storageStats && (
+        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm mb-2">
+          <div className="flex items-center gap-2 mb-2">
+            <Database size={14} className="text-slate-400" />
+            <span className="text-xs font-medium text-slate-500 uppercase">Storage Usage</span>
+          </div>
+          <div className="w-full bg-slate-100 rounded-full h-2 mb-1">
+            <div 
+              className="bg-blue-500 h-2 rounded-full transition-all duration-500" 
+              style={{ width: `${Math.min((storageStats.usedBytes / (storageStats.quotaBytes || 5242880)) * 100, 100)}%` }}
+            ></div>
+          </div>
+          <div className="flex justify-between text-[10px] text-slate-400">
+            <span>{formatBytes(storageStats.usedBytes)} used</span>
+            <span>{storageStats.quotaBytes ? formatBytes(storageStats.quotaBytes) : 'Unlimited'} quota</span>
+          </div>
+        </div>
+      )}
+
       {/* 1. API Keys */}
       <AccordionItem 
         title="API Keys" 
@@ -175,8 +237,15 @@ export const Settings: React.FC = () => {
              <p className="text-xs text-red-600 mt-1 mb-3">
                This will remove all local data, API keys, and cached resume parses.
              </p>
-             <Button variant="destructive" size="sm" className="w-full">
-               Reset All Data
+             <Button 
+               variant="destructive" 
+               size="sm" 
+               className="w-full"
+               onClick={handleResetAll}
+               loading={isResetting}
+               disabled={isResetting}
+             >
+               {isResetting ? 'Clearing...' : 'Reset All Data'}
              </Button>
           </div>
         </div>
