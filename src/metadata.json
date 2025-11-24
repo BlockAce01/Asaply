@@ -1,0 +1,19 @@
+{
+  "name": "Asaply Side Panel",
+  "description": "A local-first career assistant Chrome extension side panel prototype.",
+  "manifest_version": 3,
+  "permissions": [
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "background/index.ts"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "requestFramePermissions": []
+}

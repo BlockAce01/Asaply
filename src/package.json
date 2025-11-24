@@ -1,0 +1,45 @@
+{
+  "name": "asaply",
+  "displayName": "Asaply",
+  "version": "1.0.0",
+  "description": "AI-powered job application assistant with multi-persona management",
+  "author": "Theekshana Yugan Kavinda(BlockAce01)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "plasmo dev",
+    "build": "plasmo build",
+    "preview": "vite preview"
+  },
+  "manifest": {
+    "permissions": [
+      "storage",
+      "sidePanel"
+    ],
+    "host_permissions": [
+      "https://generativelanguage.googleapis.com/*"
+    ],
+    "side_panel": {
+      "default_path": "sidepanel.html"
+    },
+    "action": {}
+  },
+  "dependencies": {
+    "lucide-react": "^0.554.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.189",
+    "@types/node": "^22.14.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.0.0",
+    "autoprefixer": "^10.4.21",
+    "plasmo": "^0.90.5",
+    "postcss": "^8.4.33",
+    "tailwindcss": "^3.4.5",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.0"
+  }
+}

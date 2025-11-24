@@ -11,6 +11,8 @@
     ],
     "skipLibCheck": true,
     "types": [
+      "vite/client",
+      "chrome",
       "node"
     ],
     "moduleResolution": "bundler",
@@ -25,5 +27,8 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    ".plasmo/index.d.ts"
+  ]
 }
