@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { LayoutDashboard, Settings as SettingsIcon, Zap } from 'lucide-react';
 import { useStorage } from "@plasmohq/storage/hook";
 import { Dashboard } from './components/Dashboard';
 import { Settings } from './components/Settings';
 import { Tab, Persona } from './types';
+import { StorageService } from './services/storage';
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>(Tab.DASHBOARD);
@@ -12,16 +13,35 @@ const App: React.FC = () => {
   const [personas, setPersonas] = useStorage<Persona[]>("personas", []);
   const [activePersonaId, setActivePersonaId] = useStorage<string>("activePersonaId", "");
 
-  const handlePersonaChange = (id: string) => {
-    setActivePersonaId(id);
-    if (personas) {
-      const updated = personas.map(p => ({ ...p, isActive: p.id === id }));
-      setPersonas(updated);
+  // Refresh data when switching tabs to ensure Settings changes are reflected
+  useEffect(() => {
+    const refreshData = async () => {
+      const [personasData, activeId] = await Promise.all([
+        StorageService.getPersonas(),
+        StorageService.getActivePersonaId()
+      ]);
+      setPersonas(personasData);
+      setActivePersonaId(activeId || "");
+    };
+    
+    refreshData();
+  }, [activeTab]);
+
+  const handlePersonaChange = async (id: string) => {
+    try {
+      await StorageService.setActivePersona(id);
+      setActivePersonaId(id);
+    } catch (error) {
+      console.error('Failed to change persona:', error);
     }
   };
 
-  const handleAddPersona = (persona: Persona) => {
+  const handleAddPersona = async (persona: Persona) => {
     setPersonas(prev => [...(prev || []), persona]);
+    // If this is the first persona, set it as active
+    if (!activePersonaId || (personas && personas.length === 0)) {
+      await handlePersonaChange(persona.id);
+    }
   };
 
   return (
@@ -64,7 +84,7 @@ const App: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden relative">
+      <main className="flex-1 min-h-0 overflow-y-auto relative">
         {activeTab === Tab.DASHBOARD ? (
           <Dashboard 
             personas={personas || []} 

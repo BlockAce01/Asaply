@@ -32,21 +32,39 @@ export const StorageService = {
     const personas = await this.getPersonas()
     personas.push(persona)
     await this.set("personas", personas)
+    
+    // If this is the first persona, set it as active
+    const activePersonaId = await this.get("activePersonaId")
+    if (!activePersonaId) {
+      await this.setActivePersona(persona.id)
+    }
   },
 
   async updatePersona(updatedPersona: Persona): Promise<void> {
     const personas = await this.getPersonas()
     const index = personas.findIndex((p) => p.id === updatedPersona.id)
     if (index !== -1) {
-      personas[index] = updatedPersona
+      personas[index] = { ...updatedPersona, updatedAt: Date.now() }
       await this.set("personas", personas)
     }
   },
 
   async deletePersona(id: string): Promise<void> {
     const personas = await this.getPersonas()
+    const activePersonaId = await this.get("activePersonaId")
+    
+    // Prevent deletion of last persona
+    if (personas.length <= 1) {
+      throw new Error("Cannot delete the last remaining persona")
+    }
+    
     const newPersonas = personas.filter((p) => p.id !== id)
     await this.set("personas", newPersonas)
+    
+    // If deleted persona was active, set first remaining persona as active
+    if (activePersonaId === id && newPersonas.length > 0) {
+      await this.setActivePersona(newPersonas[0].id)
+    }
   },
 
   async getIdentity(): Promise<Identity | undefined> {
@@ -55,6 +73,63 @@ export const StorageService = {
 
   async setIdentity(identity: Identity): Promise<void> {
     await this.set("identity", identity)
+  },
+
+  async isIdentityLocked(): Promise<boolean> {
+    const identity = await this.getIdentity()
+    return identity?.isLocked ?? false
+  },
+
+  async lockIdentity(): Promise<void> {
+    const identity = await this.getIdentity()
+    if (identity) {
+      await this.setIdentity({ ...identity, isLocked: true })
+    }
+  },
+
+  async unlockIdentity(): Promise<void> {
+    const identity = await this.getIdentity()
+    if (identity) {
+      await this.setIdentity({ ...identity, isLocked: false })
+    }
+  },
+
+  async updateIdentity(updates: Partial<Identity>): Promise<void> {
+    const isLocked = await this.isIdentityLocked()
+    if (isLocked) {
+      throw new Error("Identity is locked. Unlock it first to make changes.")
+    }
+    
+    const identity = await this.getIdentity()
+    if (identity) {
+      await this.setIdentity({ ...identity, ...updates })
+    }
+  },
+
+  async getActivePersonaId(): Promise<string | undefined> {
+    return this.get("activePersonaId")
+  },
+
+  async setActivePersona(id: string): Promise<void> {
+    const personas = await this.getPersonas()
+    const persona = personas.find(p => p.id === id)
+    if (!persona) {
+      throw new Error("Persona not found")
+    }
+    await this.set("activePersonaId", id)
+  },
+
+  async getActivePersona(): Promise<Persona | undefined> {
+    const activePersonaId = await this.getActivePersonaId()
+    if (!activePersonaId) return undefined
+    
+    const personas = await this.getPersonas()
+    return personas.find(p => p.id === activePersonaId)
+  },
+
+  async personaExistsByRole(role: string): Promise<boolean> {
+    const personas = await this.getPersonas()
+    return personas.some(p => p.role.toLowerCase() === role.toLowerCase())
   },
 
   async getSettings(): Promise<Settings | undefined> {

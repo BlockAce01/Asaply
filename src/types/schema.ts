@@ -8,6 +8,7 @@ export interface Identity {
   portfolio?: string
   location?: string
   bio?: string
+  isLocked: boolean
 }
 
 export interface Persona {

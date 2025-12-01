@@ -8,11 +8,13 @@ import type { Persona } from "../types/schema"
 interface DropZoneProps {
   onUploadComplete?: () => void
   onAddPersona?: (persona: Persona) => void
+  onIdentityNeeded?: () => void
+  skipIdentityCheck?: boolean
 }
 
 const MAX_BASE64_BYTES = 4.5 * 1024 * 1024 // keep base64 under ~4.5MB to dodge chrome.storage per-item quota
 
-export const DropZone: React.FC<DropZoneProps> = ({ onUploadComplete, onAddPersona }) => {
+export const DropZone: React.FC<DropZoneProps> = ({ onUploadComplete, onAddPersona, onIdentityNeeded, skipIdentityCheck = false }) => {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,6 +36,19 @@ export const DropZone: React.FC<DropZoneProps> = ({ onUploadComplete, onAddPerso
     setStatus("Validating file...")
 
     try {
+      // Check if Identity exists first (unless skipped for first-time setup)
+      if (!skipIdentityCheck) {
+        const identity = await StorageService.getIdentity()
+        if (!identity) {
+          setError("Please set up your Identity first in Settings")
+          setIsProcessing(false)
+          if (onIdentityNeeded) {
+            onIdentityNeeded()
+          }
+          return
+        }
+      }
+
       validatePdfFile(file)
 
       setStatus("Parsing PDF...")
@@ -47,9 +62,11 @@ export const DropZone: React.FC<DropZoneProps> = ({ onUploadComplete, onAddPerso
       }
 
       setStatus("Saving to storage...")
-      const newPersona = {
+      const roleName = file.name.replace(".pdf", "").replace(/_/g, " ")
+      
+      const newPersona: Persona = {
         id: crypto.randomUUID(),
-        role: file.name.replace(".pdf", ""),
+        role: roleName,
         cvPdfBase64: base64,
         cvTextContent: parsed.text,
         createdAt: Date.now(),
@@ -57,8 +74,10 @@ export const DropZone: React.FC<DropZoneProps> = ({ onUploadComplete, onAddPerso
         isActive: false
       }
 
-      // Save to storage for persistence
-      await StorageService.addPersona(newPersona)
+      // Save to storage for persistence only if not in first-time setup
+      if (!skipIdentityCheck) {
+        await StorageService.addPersona(newPersona)
+      }
       
       // Update UI immediately via callback
       if (onAddPersona) {

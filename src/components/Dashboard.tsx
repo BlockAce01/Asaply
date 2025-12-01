@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Briefcase, AlertTriangle, FileText, CheckCircle2, GripVertical, Sparkles } from 'lucide-react';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { CircularProgress } from './ui/CircularProgress';
 import { DropZone } from './DropZone';
+import { FirstTimeSetup } from './FirstTimeSetup';
+import { StorageService } from '../services/storage';
 import { JobData, Persona } from '../types';
 
 interface DashboardProps {
@@ -41,15 +43,45 @@ export const Dashboard: React.FC<DashboardProps> = ({
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [showFirstTimeSetup, setShowFirstTimeSetup] = useState(false);
+  const [hasIdentity, setHasIdentity] = useState(true);
   const activePersona = personas.find(p => p.id === activePersonaId);
+
+  useEffect(() => {
+    checkIdentity();
+  }, []);
+
+  const checkIdentity = async () => {
+    const identity = await StorageService.getIdentity();
+    setHasIdentity(!!identity);
+    if (!identity) {
+      setShowFirstTimeSetup(true);
+    }
+  };
+
+  const handleFirstTimeComplete = async () => {
+    setShowFirstTimeSetup(false);
+    setHasIdentity(true);
+    await checkIdentity();
+  };
+
+  const handleIdentityNeeded = () => {
+    setShowFirstTimeSetup(true);
+    setShowUpload(false);
+  };
 
   const handleGenerate = () => {
     setIsGenerating(true);
     setTimeout(() => setIsGenerating(false), 2000);
   };
 
+  // If first time user, show the setup wizard
+  if (showFirstTimeSetup && !hasIdentity) {
+    return <FirstTimeSetup onComplete={handleFirstTimeComplete} onAddPersona={onAddPersona} />;
+  }
+
   return (
-    <div className="flex flex-col h-full bg-slate-50">
+    <div className="flex flex-col h-full min-h-0 bg-slate-50">
       {/* 1. Status Bar */}
       <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm z-10">
         <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Active Persona</span>
@@ -87,9 +119,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* 2. Main Content Scroll Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        
+
         {/* Upload Area */}
-        {showUpload && (
+        {showUpload && hasIdentity && (
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 relative">
             <button 
               onClick={() => setShowUpload(false)}
@@ -98,7 +130,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
               ✕
             </button>
             <h3 className="text-sm font-bold text-slate-700 mb-3">Upload CV to Create Persona</h3>
-            <DropZone onAddPersona={onAddPersona} onUploadComplete={() => setShowUpload(false)} />
+            <DropZone 
+              onAddPersona={onAddPersona} 
+              onUploadComplete={() => setShowUpload(false)}
+              onIdentityNeeded={handleIdentityNeeded}
+            />
           </div>
         )}
         
@@ -193,8 +229,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <FileText className="w-5 h-5 text-red-600" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-slate-700 truncate">Yugan_QA_CV.pdf</p>
-            <p className="text-[10px] text-slate-400">PDF • 1.2 MB</p>
+            <p className="text-sm font-medium text-slate-700 truncate">
+              {activePersona ? `${activePersona.role.replace(/ /g, '_')}_CV.pdf` : 'No_Persona_Selected.pdf'}
+            </p>
+            <p className="text-[10px] text-slate-400">
+              PDF • {activePersona ? 'Ready to drag' : 'Select a persona first'}
+            </p>
           </div>
         </div>
       </div>

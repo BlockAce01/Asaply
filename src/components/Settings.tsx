@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save, Database } from 'lucide-react';
+import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save, Database, Lock, Unlock, CheckCircle2 } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
 import { StorageService } from '../services/storage';
+import { IdentityForm } from './IdentityForm';
+import type { Identity, Persona } from '../types/schema';
 
 interface AccordionItemProps {
   title: string;
@@ -54,10 +56,33 @@ export const Settings: React.FC = () => {
   const [apiKey, setApiKey] = useState('sk-proj-....................');
   const [storageStats, setStorageStats] = useState<{ usedBytes: number; quotaBytes: number } | null>(null);
   const [isResetting, setIsResetting] = useState(false);
+  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [activePersonaId, setActivePersonaId] = useState<string>('');
+  const [isEditingIdentity, setIsEditingIdentity] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
 
   useEffect(() => {
-    StorageService.getStorageUsage().then(setStorageStats).catch(console.error);
+    loadData();
   }, []);
+
+  const loadData = async () => {
+    try {
+      const [stats, identityData, personasData, activeId] = await Promise.all([
+        StorageService.getStorageUsage(),
+        StorageService.getIdentity(),
+        StorageService.getPersonas(),
+        StorageService.getActivePersonaId()
+      ]);
+      
+      setStorageStats(stats);
+      setIdentity(identityData || null);
+      setPersonas(personasData);
+      setActivePersonaId(activeId || '');
+    } catch (error) {
+      console.error('Failed to load data:', error);
+    }
+  };
   
   const toggleSection = (id: string) => {
     setOpenSection(openSection === id ? null : id);
@@ -98,8 +123,59 @@ export const Settings: React.FC = () => {
     }
   };
 
+  const handleToggleLock = async () => {
+    if (!identity) return;
+    
+    setIsUnlocking(true);
+    try {
+      if (identity.isLocked) {
+        if (confirm('Unlocking will allow you to edit your identity. Continue?')) {
+          await StorageService.unlockIdentity();
+          await loadData();
+        }
+      } else {
+        await StorageService.lockIdentity();
+        await loadData();
+      }
+    } catch (error) {
+      console.error('Failed to toggle lock:', error);
+      alert('Failed to update lock status');
+    } finally {
+      setIsUnlocking(false);
+    }
+  };
+
+  const handleDeletePersona = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this persona? This cannot be undone.')) {
+      return;
+    }
+    
+    try {
+      await StorageService.deletePersona(id);
+      await loadData();
+    } catch (error: any) {
+      console.error('Failed to delete persona:', error);
+      alert(error.message || 'Failed to delete persona');
+    }
+  };
+
+  const handleSetActivePersona = async (id: string) => {
+    try {
+      await StorageService.setActivePersona(id);
+      await loadData();
+    } catch (error) {
+      console.error('Failed to set active persona:', error);
+      alert('Failed to set active persona');
+    }
+  };
+
+  const handleIdentitySaved = async () => {
+    setIsEditingIdentity(false);
+    await loadData();
+  };
+
   return (
-    <div className="h-full bg-slate-50 overflow-y-auto p-4 space-y-3">
+    <div className="h-full min-h-0 bg-slate-50 overflow-y-auto p-4 space-y-3">
       
       {/* Storage Stats */}
       {storageStats && (
@@ -159,26 +235,80 @@ export const Settings: React.FC = () => {
         icon={User} 
         isOpen={openSection === 'identity'} 
         onClick={() => toggleSection('identity')}
+        badge={
+          identity?.isLocked ? (
+            <div className="flex items-center gap-1 text-xs text-amber-600">
+              <Lock size={12} />
+              <span className="font-medium">Locked</span>
+            </div>
+          ) : undefined
+        }
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600">Full Name</label>
-            <input type="text" defaultValue="Yugan Smith" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500 outline-none" />
+        {!identity ? (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+            <p className="text-sm text-blue-800 mb-3">
+              No identity set. Please create your identity to start managing personas.
+            </p>
+            <Button size="sm" variant="primary" onClick={() => setIsEditingIdentity(true)}>
+              Create Identity
+            </Button>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600">Email Address</label>
-            <input type="email" defaultValue="yugan@example.com" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500 outline-none" />
+        ) : isEditingIdentity ? (
+          <IdentityForm 
+            onSave={handleIdentitySaved}
+            onCancel={() => setIsEditingIdentity(false)}
+            isFirstTime={false}
+          />
+        ) : (
+          <div className="space-y-3">
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-slate-700">{identity.fullName}</p>
+                  <p className="text-xs text-slate-500">{identity.email}</p>
+                  {identity.phoneNumber && (
+                    <p className="text-xs text-slate-500">{identity.phoneNumber}</p>
+                  )}
+                  {identity.location && (
+                    <p className="text-xs text-slate-500">{identity.location}</p>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleToggleLock}
+                  loading={isUnlocking}
+                  className="gap-1"
+                >
+                  {identity.isLocked ? <Unlock size={12} /> : <Lock size={12} />}
+                  {identity.isLocked ? 'Unlock' : 'Lock'}
+                </Button>
+              </div>
+              
+              {identity.bio && (
+                <p className="text-xs text-slate-600 pt-2 border-t border-slate-100">
+                  {identity.bio}
+                </p>
+              )}
+            </div>
+
+            {identity.isLocked ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
+                <Lock size={14} className="inline mr-1" />
+                Identity is locked. Unlock to make changes.
+              </div>
+            ) : (
+              <Button 
+                size="sm" 
+                variant="primary" 
+                className="w-full gap-2"
+                onClick={() => setIsEditingIdentity(true)}
+              >
+                <Save size={14} /> Edit Identity
+              </Button>
+            )}
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600">LinkedIn URL</label>
-            <input type="text" defaultValue="linkedin.com/in/yugan" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-md focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div className="pt-2 flex justify-end">
-             <Button size="sm" variant="primary" className="gap-2">
-                <Save size={14} /> Save Changes
-             </Button>
-          </div>
-        </div>
+        )}
       </AccordionItem>
 
       {/* 3. Profiles */}
@@ -187,44 +317,59 @@ export const Settings: React.FC = () => {
         icon={FileText} 
         isOpen={openSection === 'profiles'} 
         onClick={() => toggleSection('profiles')}
-        badge={<Badge variant="outline">2 Active</Badge>}
+        badge={<Badge variant="outline">{personas.length} Active</Badge>}
       >
         <div className="space-y-3">
-          {/* File Card 1 */}
-          <div className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg group hover:border-blue-300 transition-colors">
-            <div className="flex items-center gap-3">
-              <div className="bg-red-50 p-2 rounded">
-                 <FileText size={16} className="text-red-500" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-slate-700">Yugan_QA_CV.pdf</p>
-                <p className="text-[10px] text-slate-400">Default for QA Roles</p>
-              </div>
+          {personas.length === 0 ? (
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-center">
+              <p className="text-sm text-slate-600">No personas yet.</p>
+              <p className="text-xs text-slate-500 mt-1">Upload a CV from the Dashboard to create your first persona.</p>
             </div>
-            <button className="text-slate-400 hover:text-red-500 transition-colors p-1">
-              <Trash2 size={14} />
-            </button>
-          </div>
-
-          {/* File Card 2 */}
-          <div className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-lg group hover:border-blue-300 transition-colors">
-            <div className="flex items-center gap-3">
-              <div className="bg-red-50 p-2 rounded">
-                 <FileText size={16} className="text-red-500" />
+          ) : (
+            personas.map((persona) => (
+              <div 
+                key={persona.id}
+                className={`flex items-center justify-between p-3 bg-white border rounded-lg group hover:border-blue-300 transition-colors ${
+                  persona.id === activePersonaId ? 'border-blue-400 bg-blue-50' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-3 flex-1">
+                  <div className={`p-2 rounded ${persona.id === activePersonaId ? 'bg-blue-100' : 'bg-red-50'}`}>
+                    <FileText size={16} className={persona.id === activePersonaId ? 'text-blue-600' : 'text-red-500'} />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium text-slate-700">{persona.role}</p>
+                      {persona.id === activePersonaId && (
+                        <CheckCircle2 size={14} className="text-blue-600" />
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      Created {new Date(persona.createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {persona.id !== activePersonaId && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleSetActivePersona(persona.id)}
+                      className="text-xs"
+                    >
+                      Set Active
+                    </Button>
+                  )}
+                  <button 
+                    className="text-slate-400 hover:text-red-500 transition-colors p-1"
+                    onClick={() => handleDeletePersona(persona.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium text-slate-700">Yugan_Dev_CV.pdf</p>
-                <p className="text-[10px] text-slate-400">Backup for Dev Roles</p>
-              </div>
-            </div>
-            <button className="text-slate-400 hover:text-red-500 transition-colors p-1">
-              <Trash2 size={14} />
-            </button>
-          </div>
-
-          <Button size="sm" variant="secondary" className="w-full border-dashed">
-            + Upload New CV
-          </Button>
+            ))
+          )}
         </div>
       </AccordionItem>
 
