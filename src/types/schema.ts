@@ -24,6 +24,7 @@ export interface Persona {
 
 export interface Settings {
   theme: "light" | "dark" | "system"
+  apiKey?: string
   storageUsage?: {
     usedBytes: number
     quotaBytes: number

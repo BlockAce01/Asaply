@@ -13,6 +13,7 @@ interface DashboardProps {
   activePersonaId: string;
   onPersonaChange: (id: string) => void;
   onAddPersona: (persona: Persona) => void;
+  onOpenSettings?: () => void;
 }
 
 // Mock Data
@@ -39,7 +40,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   personas, 
   activePersonaId, 
   onPersonaChange,
-  onAddPersona
+  onAddPersona,
+  onOpenSettings
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
@@ -236,6 +238,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
               PDF • {activePersona ? 'Ready to drag' : 'Select a persona first'}
             </p>
           </div>
+        </div>
+        <div className="flex gap-2 mt-3">
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => onOpenSettings && onOpenSettings()}>
+            Configure
+          </Button>
         </div>
       </div>
     </div>

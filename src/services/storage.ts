@@ -141,6 +141,21 @@ export const StorageService = {
     await this.set("settings", { ...current, ...settings })
   },
 
+  // API Key convenience helpers
+  async getApiKey(): Promise<string | undefined> {
+    const settings = await this.getSettings()
+    return settings?.apiKey
+  },
+
+  async setApiKey(key: string | undefined): Promise<void> {
+    // Save in settings object
+    await this.updateSettings({ apiKey: key })
+  },
+
+  async clearApiKey(): Promise<void> {
+    await this.updateSettings({ apiKey: undefined })
+  },
+
   async getStorageUsage(): Promise<{ usedBytes: number; quotaBytes: number }> {
     if (chrome && chrome.storage && chrome.storage.local) {
       const usedBytes = await chrome.storage.local.getBytesInUse(null)

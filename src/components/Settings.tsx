@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save, Database, Lock, Unlock, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Key, User, FileText, Trash2, ShieldAlert, Save, Database, Lock, Unlock, CheckCircle2, ChevronLeft } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
 import { StorageService } from '../services/storage';
+import { testApiKey } from '../services/api';
 import { IdentityForm } from './IdentityForm';
 import type { Identity, Persona } from '../types/schema';
 
@@ -51,9 +52,15 @@ const AccordionItem: React.FC<AccordionItemProps> = ({
   );
 };
 
-export const Settings: React.FC = () => {
+interface SettingsProps {
+  onBack?: () => void
+}
+
+export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
   const [openSection, setOpenSection] = useState<string | null>('api');
-  const [apiKey, setApiKey] = useState('sk-proj-....................');
+  const [apiKey, setApiKey] = useState('');
+  const [isSavingKey, setIsSavingKey] = useState(false);
+  const [isTestingKey, setIsTestingKey] = useState(false);
   const [storageStats, setStorageStats] = useState<{ usedBytes: number; quotaBytes: number } | null>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -64,6 +71,29 @@ export const Settings: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    loadApiKey();
+    // Listen to storage changes and update UI in real-time
+    const onStorageChanged = (changes: any, areaName: string) => {
+      if (areaName !== 'local') return
+      if (changes.personas || changes.identity || changes.settings) {
+        loadData();
+        loadApiKey();
+      }
+    }
+    try {
+      if (chrome && chrome.storage && chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener(onStorageChanged)
+      }
+    } catch (error) {
+      // some environments may not expose chrome.storage
+    }
+    return () => {
+      try {
+        if (chrome && chrome.storage && chrome.storage.onChanged) {
+          chrome.storage.onChanged.removeListener(onStorageChanged)
+        }
+      } catch (err) { }
+    }
   }, []);
 
   const loadData = async () => {
@@ -83,6 +113,15 @@ export const Settings: React.FC = () => {
       console.error('Failed to load data:', error);
     }
   };
+
+  const loadApiKey = async () => {
+    try {
+      const key = await StorageService.getApiKey()
+      if (key) setApiKey(key)
+    } catch (error) {
+      console.error('Failed to load API key', error)
+    }
+  }
   
   const toggleSection = (id: string) => {
     setOpenSection(openSection === id ? null : id);
@@ -174,8 +213,74 @@ export const Settings: React.FC = () => {
     await loadData();
   };
 
+  const validateKey = (key: string) => {
+    if (!key || key.trim().length === 0) return false
+    // basic pattern: alphanumeric and - _
+    const re = /^[A-Za-z0-9_-]{10,}$/
+    return re.test(key.trim())
+  }
+
+  const handleSaveKey = async () => {
+    if (!validateKey(apiKey)) {
+      alert('Invalid API key format. Ensure it is non-empty and valid.')
+      return
+    }
+    setIsSavingKey(true)
+    try {
+      await StorageService.setApiKey(apiKey)
+      alert('API key saved.')
+    } catch (error: any) {
+      console.error('Failed to save API key', error)
+      alert(error?.message || 'Failed to save API key')
+    } finally {
+      setIsSavingKey(false)
+    }
+  }
+
+  const handleClearKey = async () => {
+    if (!confirm('Clear API key from storage?')) return
+    try {
+      await StorageService.clearApiKey()
+      setApiKey('')
+      alert('API key cleared.')
+    } catch (error) {
+      console.error('Failed to clear api key', error)
+      alert('Failed to clear API key')
+    }
+  }
+
+  const handleTestKey = async () => {
+    if (!validateKey(apiKey)) {
+      alert('Enter a valid API key to test')
+      return
+    }
+    setIsTestingKey(true)
+    try {
+      const res = await testApiKey(apiKey)
+      if (res.ok) {
+        alert('API key is valid and connection was successful.')
+      } else {
+        alert('Connection test failed: ' + (res.message || 'Unknown error'))
+      }
+    } catch (error) {
+      console.error('Test error', error)
+      alert('Failed to test API key')
+    } finally {
+      setIsTestingKey(false)
+    }
+  }
+
   return (
     <div className="h-full min-h-0 bg-slate-50 overflow-y-auto p-4 space-y-3">
+      {/* Header: Back button + Title */}
+      <div className="flex items-center gap-3">
+        {onBack && (
+          <button className="p-2 rounded-md hover:bg-slate-100" onClick={onBack} aria-label="Back">
+            <ChevronLeft size={16} />
+          </button>
+        )}
+        <h2 className="text-sm font-semibold text-slate-800">Settings</h2>
+      </div>
       
       {/* Storage Stats */}
       {storageStats && (
@@ -220,11 +325,22 @@ export const Settings: React.FC = () => {
               </div>
             </div>
           </div>
-          <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400">
             Your key is stored locally in your browser storage.
           </p>
-          <div className="pt-2">
-            <Button size="sm" variant="secondary" className="w-full">Update Key</Button>
+            {!validateKey(apiKey) && apiKey.length > 0 && (
+              <p className="text-xs text-amber-600">Looks like the key has an invalid format. Make sure it only contains letters, numbers, dashes or underscores and is at least 10 characters.</p>
+            )}
+          <div className="pt-2 grid grid-cols-3 gap-2">
+            <Button size="sm" variant="primary" className="col-span-1" onClick={handleSaveKey} loading={isSavingKey}>
+              Save
+            </Button>
+            <Button size="sm" variant="secondary" className="col-span-1" onClick={handleTestKey} loading={isTestingKey}>
+              Test Connection
+            </Button>
+            <Button size="sm" variant="destructive" className="col-span-1" onClick={handleClearKey}>
+              Clear
+            </Button>
           </div>
         </div>
       </AccordionItem>

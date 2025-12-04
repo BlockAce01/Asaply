@@ -91,9 +91,10 @@ const App: React.FC = () => {
             activePersonaId={activePersonaId || ""}
             onPersonaChange={handlePersonaChange}
             onAddPersona={handleAddPersona}
+            onOpenSettings={() => setActiveTab(Tab.SETTINGS)}
           />
         ) : (
-          <Settings />
+          <Settings onBack={() => setActiveTab(Tab.DASHBOARD)} />
         )}
       </main>
 
